@@ -1,3 +1,7 @@
+// Only these fields / operators may be used in ?field=value or ?field[op]=value
+const FILTERABLE = ['status', 'category', 'severity', 'pincode', 'createdAt'];
+const OPERATORS = ['gt', 'gte', 'lt', 'lte', 'ne'];
+
 class APIFeatures {
   constructor(query, queryStr) {
     this.query = query;
@@ -7,7 +11,7 @@ class APIFeatures {
   // 🔍 Search by keyword in title, description, or pincode (using regex)
   search() {
     if (this.queryStr.keyword) {
-      const keyword = this.queryStr.keyword.trim();
+      const keyword = String(this.queryStr.keyword).trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       this.query = this.query.find({
         $or: [
           { title: { $regex: keyword, $options: 'i' } },
@@ -19,45 +23,39 @@ class APIFeatures {
     return this;
   }
 
-  // 🧪 Filtering for numeric/date fields
+  // 🧪 Filtering — whitelisted fields only.
+  // ?status=Pending            -> exact match
+  // ?severity[gte]=3           -> comparison (Express parses this into { gte: '3' })
   filter() {
-    const queryCopy = { ...this.queryStr };
-
-    // Remove fields not used for filtering
-    ['keyword', 'limit', 'page'].forEach((field) => delete queryCopy[field]);
-
     const filterQuery = {};
 
-    Object.keys(queryCopy).forEach((key) => {
-      if (key.includes('[')) {
-        const [field, op] = key.split('[');
-        const operator = op.replace(']', '');
+    Object.entries(this.queryStr).forEach(([field, raw]) => {
+      if (!FILTERABLE.includes(field)) return;
 
-        const isDateField = field === 'createdAt';
-        const rawValue = queryCopy[key];
-
-        let value;
-        if (isDateField) {
-          value = !isNaN(Date.parse(rawValue)) ? new Date(rawValue) : null;
-        } else if (!isNaN(rawValue)) {
-          value = Number(rawValue);
-        } else {
-          value = rawValue;
+      const toValue = (v) => {
+        if (field === 'createdAt') {
+          return isNaN(Date.parse(v)) ? null : new Date(v);
         }
-
-        if (value !== null && value !== undefined && value !== '') {
-          filterQuery[field] = {
-            ...filterQuery[field],
-            [`$${operator}`]: value
-          };
+        if (field === 'severity') {
+          return isNaN(v) || v === '' ? null : Number(v);
         }
+        return String(v);
+      };
+
+      if (raw && typeof raw === 'object') {
+        Object.entries(raw).forEach(([op, v]) => {
+          if (!OPERATORS.includes(op)) return;
+          const value = toValue(v);
+          if (value !== null) {
+            filterQuery[field] = { ...filterQuery[field], [`$${op}`]: value };
+          }
+        });
       } else {
-        // ✅ Direct match
-        filterQuery[key] = queryCopy[key];
+        const value = toValue(raw);
+        if (value !== null) filterQuery[field] = value;
       }
     });
 
-    console.log("Parsed filter:", filterQuery);
     this.query = this.query.find(filterQuery);
     return this;
   }

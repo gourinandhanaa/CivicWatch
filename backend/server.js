@@ -12,6 +12,7 @@ connectDatabase();
 
 // Handle uncaught exceptions (e.g., undefined variable)
 process.on('uncaughtException', (err) => {
+  console.error('Uncaught Exception:', err);
   process.exit(1);
 });
 

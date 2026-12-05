@@ -34,8 +34,7 @@ Each section below says **what** the technology is, **where** it lives in the re
 | Tech | Where | How it's used |
 |---|---|---|
 | **Redux Toolkit** (`@reduxjs/toolkit`) + **react-redux** | `redux/store.js`, `redux/slices/*` | Single global store with three slices — `auth`, `user`, `admin`. `createAsyncThunk` wraps each API call and automatically produces pending/fulfilled/rejected states that components use for spinners and errors. |
-| **Axios** | `services/api.js`, `utils/axiosConfig.js`, slices | HTTP client. `services/api.js` creates an instance with `baseURL = REACT_APP_API_URL`, `withCredentials: true` (sends the cookie) and a request interceptor adding `Authorization: Bearer <token>` from `localStorage`. |
-| **localStorage** (browser) | `authSlice`, `ProtectedRoute` | Persists the JWT so a refresh keeps you logged in; `loadUser` re-fetches the profile on reload. |
+| **Axios** | `services/api.js`, `utils/axiosConfig.js`, slices | HTTP client. `services/api.js` creates an instance with `baseURL = REACT_APP_API_URL` and `withCredentials: true`, so the browser attaches the httpOnly auth cookie. No token is kept in JavaScript or `localStorage`; on startup `loadUser` asks the API who the cookie belongs to. |
 | **js-cookie**, **jwt-decode** | dependencies | Cookie helper and JWT decoder available for reading token data client-side. |
 | **redux / redux-thunk** | dependencies | Underlying packages RTK builds on. |
 
@@ -49,12 +48,16 @@ Each section below says **what** the technology is, **where** it lives in the re
 |---|---|---|
 | **Node.js** | runtime | Runs the backend as a single JavaScript process (`node backend/server.js`). |
 | **Express 4** | `backend/app.js`, `routes/`, `controllers/` | HTTP framework. `app.js` registers middleware and mounts three routers: `/api/v1/auth`, `/api/v1/issue`, `/api/v1/admin`. Controllers hold business logic; routes only map URL → middleware chain → controller. |
-| **CORS** | `app.js` | Allows the React origin (`http://localhost:3000`) to call the API with credentials. |
+| **CORS** | `app.js` | Allows the origin(s) in `FRONTEND_URL` to call the API with credentials. |
+| **Helmet** | `app.js` | Sets standard security headers. |
+| **express-rate-limit** | `app.js` | Limits `/api/v1/auth/*` to 100 requests per 15 minutes per IP to slow brute-force attempts. |
 | **cookie-parser** | `app.js` | Parses the `token` cookie so the auth middleware can read it. |
 | **express.json / urlencoded** | `app.js` | Parses JSON and form bodies. |
 | **dotenv** | `server.js`, `seeder.js` | Loads secrets and settings from `backend/config/config.env` into `process.env`. |
 | **Custom error handling** | `utils/errorhandler.js`, `middlewares/catchAsyncError.js`, `middlewares/error.js` | `ErrorHandler` carries an HTTP status; `catchAsyncError` forwards async rejections to Express so every error returns the same `{success:false,message}` JSON. |
-| **APIFeatures** | `utils/apiFeatures.js` | Reusable search / filter / pagination for issue queries (`?keyword=`, `?severity[gte]=3`, `?page=2`). |
+| **APIFeatures** | `utils/apiFeatures.js` | Reusable search / whitelisted filter / pagination for issue queries (`?keyword=`, `?severity[gte]=3`, `?page=2`). |
+| **similarity util** | `utils/similarity.js` | Word-overlap (Jaccard) matching used to merge near-duplicate reports. |
+| **Production static serving** | `app.js` | With `NODE_ENV=production`, Express serves `frontend/build` and falls back to `index.html`, so one service hosts both tiers. |
 
 ---
 
@@ -96,11 +99,14 @@ Each section below says **what** the technology is, **where** it lives in the re
 | Tech | Where | How it's used |
 |---|---|---|
 | **Create React App** (`react-scripts` 5) | `frontend/package.json` | Dev server (`npm start`, port 3000), production build (`npm run build`), Jest test runner. Provides the `REACT_APP_*` env mechanism and a dev `proxy` to `localhost:8000`. |
-| **Testing Library** (`@testing-library/*`) | frontend devDeps | Installed for component tests (none written yet). |
+| **Jest** | root devDeps, `backend/tests/` | Unit tests for the similarity and query-filter utilities (`npm test`). |
+| **Testing Library** (`@testing-library/*`) | frontend | Installed for component tests (none written yet). |
 | **web-vitals** | frontend | Standard CRA performance reporting hook. |
 | **nodemon** | root `package.json` | Auto-restarts the API on file changes in development. |
 | **npm scripts** | root `package.json` | `start`, `dev`, `prod`, `seeder` (load sample issues), `build`, `render-build`. |
-| **Render** | `render-build` script | Build command for hosting the app on Render (install root + frontend, build React). |
+| **Render** | `render.yaml`, `render-build` script | Hosts the single web service: installs root + frontend, builds React (`CI=false`, `REACT_APP_API_URL=/api/v1`), then runs `npm start`. |
+| **MongoDB Atlas** | `MONGO_URI` | Managed MongoDB for production. |
+| **Admin / seed scripts** | `utils/createAdmin.js`, `utils/seeder.js` | `npm run create-admin` creates the first admin; `npm run seeder` loads sample issues. |
 | **Git / GitHub** | repo | Source control; `.env` and `node_modules` are git-ignored. |
 
 ---
@@ -110,9 +116,9 @@ Each section below says **what** the technology is, **where** it lives in the re
 *A citizen submits a pothole report:*
 
 1. **UI (L1)** — `NewReport` form collects title, location, pincode, severity and photos; Toastify will show the result.
-2. **State/network (L2)** — dispatches `createNewReport`; Axios sends `multipart/form-data` to `POST /api/v1/issue/new` with the Bearer token.
+2. **State/network (L2)** — dispatches `createNewReport`; Axios sends `multipart/form-data` to `POST /api/v1/issue/new` with the auth cookie.
 3. **Server (L3)** — Express matches the route and runs its middleware chain.
-4. **Security (L4)** — `isAuthenticatedUser` verifies the JWT and loads the user.
+4. **Security (L4)** — `isAuthenticatedUser` verifies the JWT from the cookie and loads the user.
 5. **Files (L6)** — Multer + Cloudinary upload the photos and return URLs.
 6. **Data (L5)** — controller checks for a duplicate, then Mongoose saves/updates the `Issue` in MongoDB.
 7. **Back up the stack** — JSON response → Redux slice updates → React re-renders → a success toast appears.
@@ -138,6 +144,5 @@ Each section below says **what** the technology is, **where** it lives in the re
 | | cloudinary | ^1.41 |
 | | nodemailer | ^7.0 |
 | | dotenv / validator / cors / cookie-parser | ^16.5 / ^13.15 / ^2.8 / ^1.4 |
-| Dev | nodemon | ^3.1 |
-
-> Note: the root `package.json` also lists `react`/`react-dom` 18 and the `crypto` npm package (Node already has `crypto` built in). Both are unnecessary on the backend and can be removed.
+| | helmet / express-rate-limit | latest at install |
+| Dev | nodemon / jest | ^3.1 / latest at install |

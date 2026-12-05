@@ -2,6 +2,7 @@ const Issue = require('../models/issueModel');
 const ErrorHandler = require('../utils/errorhandler');
 const catchAsyncError = require('../middlewares/catchAsyncError');
 const APIFeatures = require('../utils/apiFeatures');
+const { isSameIssue } = require('../utils/similarity');
 
 // 📥 Get all issues  URI : /api/v1/issue
 exports.getIssue = async (req, res, next) => {
@@ -57,11 +58,15 @@ exports.newIssue = catchAsyncError(async (req, res, next) => {
   };
 
   // 🔍 Check for duplicate issue
-  let existingIssue = await Issue.findOne({
-    title: title.trim(),
-    location: location.trim(),
-    description: description.trim()
+  // Same pincode + category, not yet resolved, and similar wording
+  const candidates = await Issue.find({
+    pincode: String(pincode).trim(),
+    category: category || 'Other',
+    status: { $ne: 'Resolved' }
   });
+  const existingIssue = candidates.find((c) =>
+    isSameIssue(c, { title, description, location })
+  );
 
   if (existingIssue) {
     const alreadyReported = existingIssue.reporters.some(r =>
@@ -118,10 +123,20 @@ exports.updateIssue = async (req, res, next) => {
       });
     }
 
-    issue = await Issue.findByIdAndUpdate(req.params.id, req.body, {
-      new: true,
-      runValidators: true
-    });
+    // Only the status may be changed through this endpoint
+    const allowed = Issue.schema.path('status').enumValues;
+    if (!allowed.includes(req.body.status)) {
+      return res.status(400).json({
+        success: false,
+        message: `Status must be one of: ${allowed.join(', ')}`
+      });
+    }
+
+    issue = await Issue.findByIdAndUpdate(
+      req.params.id,
+      { status: req.body.status },
+      { new: true, runValidators: true }
+    );
 
     res.status(200).json({
       success: true,

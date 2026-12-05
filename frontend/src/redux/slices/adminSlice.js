@@ -79,19 +79,6 @@ export const getUserDetails = createAsyncThunk(
   }
 );
 
-// ✅ Admin: Create new user
-export const createUser = createAsyncThunk(
-  'admin/createUser',
-  async (userData, { rejectWithValue }) => {
-    try {
-      const response = await api.post('/admin/users', userData);
-      return response.data.user;
-    } catch (error) {
-      return rejectWithValue(error.response?.data?.message || 'Failed to create user');
-    }
-  }
-);
-
 // ✅ Admin: Update user
 export const updateUser = createAsyncThunk(
   'admin/updateUser',

@@ -103,16 +103,16 @@ Verification                (standalone, temporary; becomes a User)
 ## 5. Key Flows
 
 ### 5.1 Registration & email verification
-1. `POST /auth/register` → API deletes any older pending record for that email, stores a `Verification` doc (with a SHA-256 hash of a random 32-byte token, 24h expiry) and emails a link: `FRONTEND_URL/verify-email?token=…&email=…`.
+1. `POST /auth/register` → API deletes any older pending record for that email, stores a `Verification` doc (with a **bcrypt hash** of the password and a SHA-256 hash of a random 32-byte token, 24h expiry) and emails a link: `FRONTEND_URL/verify-email?token=…&email=…`.
 2. User clicks the link → React `VerifyEmail` page calls `GET /auth/verify-email`.
 3. API hashes the token, finds the matching unexpired `Verification`, creates the `User` with `isVerified: true`, deletes the pending record and returns a JWT.
 4. Only the **hash** is stored, so a database leak cannot be used to verify accounts.
 
 ### 5.2 Login & session
 1. `POST /auth/login` checks email/password (bcrypt) and `isVerified`.
-2. `sendToken` signs a JWT and returns it **both** as an `httpOnly` cookie (`secure` in production, `SameSite=Lax`) **and** in the JSON body.
-3. The SPA keeps the token in `localStorage` and sends `Authorization: Bearer <token>`; the API accepts either the header or the cookie.
-4. On page reload, `ProtectedRoute` dispatches `loadUser` (calls `/auth/myprofile`) to restore the session.
+2. `sendToken` signs a JWT and sets it as an `httpOnly` cookie (`secure` in production, `SameSite=Lax`). The token is **not** returned in the response body and is never stored in `localStorage`, so page scripts cannot read it.
+3. Axios sends the cookie automatically (`withCredentials`). The API also still accepts an `Authorization: Bearer` header (useful for tools like curl/Postman).
+4. When the app starts, `App` dispatches `loadUser` (calls `/auth/myprofile`) to restore the session from the cookie; `ProtectedRoute` waits for that check (`authChecked`) before deciding to redirect.
 
 ### 5.3 Forgot / reset password
 `POST /auth/password/forgot` emails a link with a random token (hash stored, 30 min expiry) → `POST /auth/password/reset/:token` sets the new password and logs the user in.
@@ -120,7 +120,7 @@ Verification                (standalone, temporary; becomes a User)
 ### 5.4 Reporting an issue (with duplicate merging)
 `POST /issue/new` (multipart, up to 5 images):
 1. Images stream straight to Cloudinary through `multer-storage-cloudinary` (folder `CivicWatchIssues`, jpg/png/jpeg only).
-2. The API looks for an existing issue with the **same title + location + description**.
+2. The API looks for an existing, unresolved issue with the **same pincode and category** and **similar wording** (`utils/similarity.js`: identical normalized title+location, or ≥60% word overlap across title, description and location).
    - **Found, same user already in `reporters`** → `409 You have already reported this issue`.
    - **Found, different user** → append the reporter and the new images to the existing issue (`200`).
    - **Not found** → create a new issue with the caller as `reportedBy` and first reporter (`201`).
@@ -145,7 +145,7 @@ Routes combine them, e.g. `router.get('/stats', isAuthenticatedUser, authorizeRo
 
 The frontend mirrors this with `ProtectedRoute allowedRoles={[…]}` and `RoleBasedRedirect`, but **the API is the source of truth** — UI guards are only for UX.
 
-Other measures: bcrypt password hashing, `select:false` on password, hashed one-time tokens with expiry, `httpOnly` cookie, CORS restricted to the frontend origin, request-body validation via Mongoose schema rules.
+Other measures: bcrypt password hashing (also for unverified registrations), `select:false` on password, hashed one-time tokens with expiry, `httpOnly` cookie, CORS restricted to `FRONTEND_URL`, Helmet security headers, rate limiting on `/api/v1/auth` (100 requests / 15 min / IP), whitelisted query filters (no NoSQL operator injection), status-only admin issue updates, and request validation via Mongoose schema rules.
 
 ---
 
@@ -155,13 +155,13 @@ Other measures: bcrypt password hashing, `select:false` on password, hashed one-
 | Method & path | Access | Purpose |
 |---|---|---|
 | `POST /register` | public | Start registration, send verification email |
+| `POST /resend-verification` | public | Send a fresh verification link for a pending registration |
 | `GET /verify-email` | public | Confirm email, create user |
-| `POST /login` · `GET /logout` | public | Session |
+| `POST /login` · `GET`/`POST /logout` | public | Session |
 | `POST /password/forgot` · `POST /password/reset/:token` | public | Password recovery |
 | `GET /myprofile` | verified user | Current user |
 | `PUT /password/change` | verified user | Change password |
 | `PUT /update-profile` | verified user | Update name/avatar (multipart `avatar`) |
-| `GET /admin/users`, `GET/PUT/DELETE /admin/user/:id` | admin | User management |
 
 **Issues** (`/issue`)
 | Method & path | Access | Purpose |
@@ -180,7 +180,7 @@ Other measures: bcrypt password hashing, `select:false` on password, hashed one-
 | `GET/PUT/DELETE /users/:id`, `PUT /users/:id/promote` | admin | User management / promotion |
 
 ### Search, filter, pagination
-`backend/utils/apiFeatures.js` is a small chainable query builder: `search()` (case-insensitive regex on title/description/pincode via `?keyword=`), `filter()` (direct match like `?status=Pending`, and operators like `?severity[gte]=3`), `paginate(n)` (`?page=2`).
+`backend/utils/apiFeatures.js` is a small chainable query builder: `search()` (case-insensitive regex on title/description/pincode via `?keyword=`), `filter()` (whitelisted fields `status, category, severity, pincode, createdAt`; direct match like `?status=Pending` and operators `gt, gte, lt, lte, ne` like `?severity[gte]=3`; anything else is ignored), `paginate(n)` (`?page=2`).
 
 ### Response & error shape
 Success: `{ success: true, ... }`. Errors: `{ success: false, message }`, produced by `ErrorHandler` + `catchAsyncError` (async errors are forwarded to Express' error handler, so controllers need no try/catch).
@@ -223,11 +223,13 @@ CivicWatch/
 │   ├── app.js              # Express app, middleware, route mounting
 │   ├── config/             # database.js (+ config.env, not committed)
 │   ├── routes/             # auth.js · issue.js · admin.js
+│   ├── tests/              # Jest unit tests
 │   ├── controllers/        # authController · issueController · adminController
 │   ├── models/             # userModel · issueModel · verificationModel
 │   ├── middlewares/        # authenticate · upload · error · catchAsyncError
-│   ├── utils/              # jwt · email · cloudinary · apiFeatures · errorhandler · seeder
+│   ├── utils/              # jwt · email · cloudinary · apiFeatures · similarity · errorhandler · seeder · createAdmin
 │   └── data/               # issues.json seed file
+├── render.yaml             # Render deployment blueprint
 ├── frontend/
 │   └── src/
 │       ├── App.js          # all routes
@@ -243,23 +245,25 @@ CivicWatch/
 
 ## 10. Configuration
 
-Backend `backend/config/config.env` (never commit):
-`PORT` (default 8000), `NODE_ENV`, `DB_LOCAL_URL`, `FRONTEND_URL`, `JWT_SECRET`, `JWT_EXPIRES_TIME`, `COOKIE_EXPIRES_TIME`, `SMTP_HOST/PORT/USER/PASSWORD/FROM_NAME/FROM_EMAIL`, `CLOUDINARY_CLOUD_NAME/API_KEY/API_SECRET`.
+Copy `backend/config/config.env.example` → `backend/config/config.env` and `frontend/.env.example` → `frontend/.env`. Key variables: `PORT` (default 8000), `NODE_ENV`, `MONGO_URI` (or `DB_LOCAL_URL`), `FRONTEND_URL` (CORS + email links; comma-separate for several), `JWT_SECRET`, `JWT_EXPIRES_TIME`, `COOKIE_EXPIRES_TIME`, `SMTP_*`, `CLOUDINARY_*`. Frontend: `REACT_APP_API_URL` (`http://localhost:8000/api/v1` locally, `/api/v1` when the API serves the build).
 
-Frontend `frontend/.env`: `REACT_APP_API_URL=http://localhost:8000/api/v1` (CRA also proxies to `:8000`).
+### First admin and sample data
+```bash
+ADMIN_EMAIL=you@example.com ADMIN_PASSWORD='a-strong-password' npm run create-admin
+npm run seeder      # optional: loads sample issues
+npm test            # unit tests
+```
 
 ---
 
-## 11. Known Limitations & Suggested Next Steps
+## 11. Deployment
 
-These are observations from reading the code, listed so future work can be prioritised:
+Production is a **single web service**: with `NODE_ENV=production` Express serves the built React app (`frontend/build`) and the API from the same origin, so cookies are first-party and no CORS is needed. `render.yaml` describes it for Render (build `npm run render-build`, start `npm start`, health check `/api/health`). Requires MongoDB Atlas, an SMTP provider and a Cloudinary account.
 
-1. **Hard-coded CORS origin** (`http://localhost:3000`) in `app.js` — make it `FRONTEND_URL` for deployment.
-2. **Duplicate detection is exact-match** on title+location+description; near-duplicates (typos, different wording) are not merged. A geo/pincode + text-similarity check would help.
-3. **Admin issue update accepts the whole request body** (`findByIdAndUpdate(req.params.id, req.body)`); restrict it to `status` (and other intended fields).
-4. **Seed data mismatch** — `data/issues.json` doesn't match the current `Issue` schema (no `pincode`, `reportedBy`, `reporters[]`), so `npm run seeder` will fail validation until updated.
-5. **Tokens in `localStorage`** are exposed to XSS; since an `httpOnly` cookie is already issued, relying on it alone would be safer.
-6. **`register` stores the raw password in `Verification`** until verified (it is hashed only when the `User` is created); hash it before storing.
-7. **Routes defined twice** — user management exists under both `/auth/admin/*` and `/admin/users/*`, and the frontend admin thunks call `POST /admin/users` which has no backend route.
-8. **No automated tests, rate limiting, or Helmet** — add before production.
-9. **`backend/data/` contains MongoDB data-files** (WiredTiger) committed to git; remove them and git-ignore the folder.
+---
+
+## 12. Status of Earlier Limitations
+
+Fixed: CORS from `FRONTEND_URL`; near-duplicate detection; status-only admin updates; seed data and seeder; httpOnly-cookie-only sessions; hashed password in pending registrations; duplicate admin routes removed and the non-existent `POST /admin/users` thunk dropped; Helmet, rate limiting and unit tests added; MongoDB data files and `node_modules` removed from git; mismatched frontend endpoints (`/auth/me`, forgot-password, logout, avatar upload, resend verification) corrected; a `proxy` entry inside `frontend/package.json` dependencies that broke `npm install` removed.
+
+Still open: no integration/UI tests in CI, no email-change re-verification, no image moderation or size limits beyond Cloudinary defaults, and the default avatar URL in `userModel.js` is a placeholder.

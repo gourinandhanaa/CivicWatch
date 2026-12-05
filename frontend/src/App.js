@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom';
-import { useSelector } from 'react-redux';
+import { useSelector, useDispatch } from 'react-redux';
+import { loadUser } from './redux/slices/authSlice';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
 
@@ -42,6 +43,12 @@ function App() {
   const { isAuthenticated, user } = useSelector((state) => state.auth);
   const location = useLocation();
   const navigate = useNavigate();
+  const dispatch = useDispatch();
+
+  // Restore the session (from the httpOnly cookie) when the app starts
+  useEffect(() => {
+    dispatch(loadUser());
+  }, [dispatch]);
 
   useEffect(() => {
     if (isAuthenticated) {

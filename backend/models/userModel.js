@@ -45,7 +45,7 @@ const userSchema = new mongoose.Schema({
 
 // 🔒 Hash password before saving
 userSchema.pre('save', async function (next) {
-  if (!this.isModified('password')) return next();
+  if (!this.isModified('password') || this.$locals.skipPasswordHash) return next();
   this.password = await bcrypt.hash(this.password, 10);
   next();
 });
@@ -70,12 +70,5 @@ userSchema.methods.getResetToken = function () {
   return token;
 };
 
-// 📩 Get Email Verification Token — fixed to 32 bytes
-userSchema.methods.getVerificationToken = function () {
-  const token = crypto.randomBytes(32).toString('hex'); // ✅ 32 bytes = 64 chars
-  this.verificationToken = crypto.createHash('sha256').update(token).digest('hex');
-  this.verificationTokenExpire = Date.now() + 15 * 60 * 1000; // 15 mins
-  return token;
-};
 
 module.exports = mongoose.model("User", userSchema);

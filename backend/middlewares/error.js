@@ -6,7 +6,8 @@ module.exports = (err, req, res, next) => {
   err.statusCode = err.statusCode || 500;
   err.message = err.message || 'Internal Server Error';
 
-  console.error('🔥 Error:', err); // ✅ Log everything in all environments
+  if (err.name === 'JsonWebTokenError' || err.name === 'TokenExpiredError') err.statusCode = 401;
+  console.error('🔥 Error:', err.message);
 
   // Dev environment: detailed output
   if (process.env.NODE_ENV === 'development') {
@@ -36,12 +37,12 @@ module.exports = (err, req, res, next) => {
 
     if (err.name === 'JsonWebTokenError') {
       error.message = 'JSON Web Token is invalid. Try again.';
-      error.statusCode = 400;
+      error.statusCode = 401;
     }
 
     if (err.name === 'TokenExpiredError') {
       error.message = 'JSON Web Token has expired. Please login again.';
-      error.statusCode = 400;
+      error.statusCode = 401;
     }
 
     return res.status(error.statusCode || 500).json({

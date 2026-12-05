@@ -4,13 +4,9 @@ import axios from 'axios';
 // ✅ Thunk: Fetch user stats
 export const fetchUserStats = createAsyncThunk(
   'user/fetchUserStats',
-  async (_, { rejectWithValue, getState }) => {
+  async (_, { rejectWithValue }) => {
     try {
-      const token = getState().auth.token;
       const response = await axios.get(`${process.env.REACT_APP_API_URL}/issue/user/stats`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
         withCredentials: true,
       });
       return response.data.stats;

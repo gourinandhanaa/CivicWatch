@@ -1,6 +1,5 @@
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
 import axios from 'axios';
-import { setAuthToken } from '../../utils/axiosConfig';
 
 // 🔹 Helper to extract error messages
 const handleAuthError = (error) => {
@@ -25,9 +24,7 @@ export const loginUser = createAsyncThunk(
           withCredentials: true,
         }
       );
-      if (data.token) setAuthToken(data.token);
       return {
-        token: data.token,
         user: data.user,
         message: 'Login successful',
       };
@@ -57,13 +54,10 @@ export const registerUser = createAsyncThunk(
 // 👤 LOAD USER
 export const loadUser = createAsyncThunk(
   'auth/loadUser',
-  async (_, { getState, rejectWithValue }) => {
+  async (_, { rejectWithValue }) => {
     try {
-      const { token } = getState().auth;
-      if (!token) return rejectWithValue('No authentication token found');
-      setAuthToken(token);
       const { data } = await axios.get(
-        `${process.env.REACT_APP_API_URL}/auth/me`,
+        `${process.env.REACT_APP_API_URL}/auth/myprofile`,
         { withCredentials: true }
       );
       return {
@@ -84,7 +78,6 @@ export const logoutUser = createAsyncThunk(
       await axios.post(`${process.env.REACT_APP_API_URL}/auth/logout`);
     } finally {
       dispatch(authSlice.actions.clearAuth());
-      setAuthToken(null);
     }
   }
 );
@@ -95,7 +88,7 @@ export const forgotPassword = createAsyncThunk(
   async (email, { rejectWithValue }) => {
     try {
       const { data } = await axios.post(
-        `${process.env.REACT_APP_API_URL}/auth/forgot-password`,
+        `${process.env.REACT_APP_API_URL}/auth/password/forgot`,
         { email },
         { headers: { 'Content-Type': 'application/json' } }
       );
@@ -126,17 +119,13 @@ export const resendVerificationEmail = createAsyncThunk(
 // ✏️ UPDATE PROFILE
 export const updateProfile = createAsyncThunk(
   'auth/updateProfile',
-  async (formData, { rejectWithValue, getState }) => {
+  async (formData, { rejectWithValue }) => {
     try {
-      const token = getState().auth.token;
       const response = await axios.put(
         `${process.env.REACT_APP_API_URL}/auth/update-profile`,
         formData,
         {
-          headers: {
-            'Content-Type': 'multipart/form-data',
-            Authorization: `Bearer ${token}`,
-          },
+          headers: { 'Content-Type': 'multipart/form-data' },
           withCredentials: true,
         }
       );
@@ -157,7 +146,7 @@ export const uploadAvatar = createAsyncThunk(
       const formData = new FormData();
       formData.append('avatar', avatarFile);
       const response = await axios.put(
-        `${process.env.REACT_APP_API_URL}/auth/upload-avatar`,
+        `${process.env.REACT_APP_API_URL}/auth/update-profile`,
         formData,
         {
           headers: { 'Content-Type': 'multipart/form-data' },
@@ -173,17 +162,13 @@ export const uploadAvatar = createAsyncThunk(
 // ✅ CHANGE PASSWORD
 export const changePassword = createAsyncThunk(
   'auth/changePassword',
-  async ({ oldPassword, newPassword }, { rejectWithValue, getState }) => {
+  async ({ oldPassword, newPassword }, { rejectWithValue }) => {
     try {
-      const token = getState().auth.token;
       const { data } = await axios.put(
         `${process.env.REACT_APP_API_URL}/auth/password/change`,
         { oldPassword, newPassword },
         {
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
-          },
+          headers: { 'Content-Type': 'application/json' },
         }
       );
       return data.message;
@@ -196,12 +181,12 @@ export const changePassword = createAsyncThunk(
 // 🧾 INITIAL STATE
 const initialState = {
   user: null,
-  token: localStorage.getItem('token') || null,
   isAuthenticated: false,
+  authChecked: false, // true once the first session check (loadUser) has finished
   isLoading: false,
   error: null,
   message: null,
-  role: localStorage.getItem('role') || null,
+  role: null,
 };
 
 // 🧩 SLICE
@@ -217,11 +202,8 @@ const authSlice = createSlice({
     },
     clearAuth: (state) => {
       state.user = null;
-      state.token = null;
       state.isAuthenticated = false;
       state.role = null;
-      localStorage.removeItem('token');
-      localStorage.removeItem('role');
     },
   },
   extraReducers: (builder) => {
@@ -233,13 +215,11 @@ const authSlice = createSlice({
       })
       .addCase(loginUser.fulfilled, (state, { payload }) => {
         state.isLoading = false;
-        state.token = payload.token;
+        state.authChecked = true;
         state.user = payload.user;
         state.isAuthenticated = true;
         state.role = payload.user.role;
         state.message = payload.message;
-        localStorage.setItem('token', payload.token);
-        localStorage.setItem('role', payload.user.role);
       })
       .addCase(loginUser.rejected, (state, { payload }) => {
         state.isLoading = false;
@@ -267,22 +247,18 @@ const authSlice = createSlice({
       })
       .addCase(loadUser.fulfilled, (state, { payload }) => {
         state.isLoading = false;
+        state.authChecked = true;
         state.user = payload.user;
         state.isAuthenticated = true;
         state.role = payload.role;
       })
-      .addCase(loadUser.rejected, (state, { payload }) => {
+      .addCase(loadUser.rejected, (state) => {
+        // No valid session cookie: simply "not logged in" (not an error to show)
         state.isLoading = false;
-        state.error = payload;
-        const authErrors = ['Unauthorized', 'jwt expired', 'Token expired', 'No authentication token found'];
-        if (authErrors.some((err) => payload?.includes?.(err))) {
-          state.isAuthenticated = false;
-          state.token = null;
-          state.user = null;
-          state.role = null;
-          localStorage.removeItem('token');
-          localStorage.removeItem('role');
-        }
+        state.authChecked = true;
+        state.isAuthenticated = false;
+        state.user = null;
+        state.role = null;
       })
 
       // forgot password

@@ -3,10 +3,10 @@ import { useSelector } from 'react-redux';
 import LoadingSpinner from './LoadingSpinner';
 
 const RoleBasedRedirect = () => {
-  const { user, isAuthenticated, loading } = useSelector((state) => state.auth);
+  const { user, isAuthenticated, isLoading, authChecked } = useSelector((state) => state.auth);
 
   // While checking auth status
-  if (loading) {
+  if (isLoading || !authChecked) {
     return (
       <div className="flex justify-center items-center min-h-screen">
         <LoadingSpinner />

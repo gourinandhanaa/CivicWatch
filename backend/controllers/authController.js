@@ -1,4 +1,4 @@
-const bcrypt = require('bcryptjs');
+const bcrypt = require('bcrypt');
 const crypto = require('crypto');
 const User = require('../models/userModel');
 const Verification = require('../models/verificationModel');
@@ -9,7 +9,14 @@ const { sendToken } = require('../utils/jwt');
 
 // REGISTER USER (With email verification)
 exports.registerUser = catchAsyncError(async (req, res, next) => {
-  const { name, email, password, avatar } = req.body;
+  const { name, email, password } = req.body;
+
+  if (!name || !email || !password) {
+    return next(new ErrorHandler('Name, email and password are required', 400));
+  }
+  if (password.length < 6) {
+    return next(new ErrorHandler('Password must be at least 6 characters.', 400));
+  }
 
   const existingUser = await User.findOne({ email });
   if (existingUser && existingUser.isVerified) {
@@ -18,29 +25,19 @@ exports.registerUser = catchAsyncError(async (req, res, next) => {
 
   await Verification.deleteMany({ email });
 
-  const token = crypto.randomBytes(32).toString('hex');
-  const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  // Store only a hash of the password while the account is unverified
+  const passwordHash = await bcrypt.hash(password, 10);
 
-  await Verification.create({
+  const pending = await Verification.create({
     name,
     email,
-    password,
-    avatar,
-    tokenHash,
-    tokenExpire: Date.now() + 24 * 60 * 60 * 1000
+    password: passwordHash,
+    tokenHash: 'pending',
+    tokenExpire: Date.now()
   });
 
-  const verifyURL = `${process.env.FRONTEND_URL}/verify-email?token=${token}&email=${encodeURIComponent(email)}`;
-  const message = `Welcome to CivicWatch! Please verify your email:\n\n${verifyURL}`;
-
   try {
-    await sendEmail({
-      email,
-      subject: 'CivicWatch Email Verification',
-      message,
-      html: `<p>Welcome to CivicWatch!</p><p><a href="${verifyURL}">Click here to verify your email</a></p>`
-    });
-
+    await sendVerificationEmail(pending);
     res.status(200).json({
       success: true,
       message: `Verification link sent to ${email}`
@@ -49,6 +46,39 @@ exports.registerUser = catchAsyncError(async (req, res, next) => {
     await Verification.deleteOne({ email });
     return next(new ErrorHandler('Failed to send verification email', 500));
   }
+});
+
+// Creates a fresh token for a pending registration and emails the link
+async function sendVerificationEmail(pending) {
+  const token = crypto.randomBytes(32).toString('hex');
+  pending.tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+  pending.tokenExpire = Date.now() + 24 * 60 * 60 * 1000;
+  await pending.save();
+
+  const verifyURL = `${process.env.FRONTEND_URL}/verify-email?token=${token}&email=${encodeURIComponent(pending.email)}`;
+  await sendEmail({
+    email: pending.email,
+    subject: 'CivicWatch Email Verification',
+    message: `Welcome to CivicWatch! Please verify your email:\n\n${verifyURL}`
+  });
+}
+
+// RESEND VERIFICATION EMAIL
+exports.resendVerification = catchAsyncError(async (req, res, next) => {
+  const { email } = req.body;
+  const pending = email && (await Verification.findOne({ email }));
+  // Same answer whether or not the email exists, so it can't be used to probe accounts
+  if (pending) {
+    try {
+      await sendVerificationEmail(pending);
+    } catch (err) {
+      return next(new ErrorHandler('Failed to send verification email', 500));
+    }
+  }
+  res.status(200).json({
+    success: true,
+    message: 'If a pending registration exists for that email, a new link has been sent'
+  });
 });
 
 // VERIFY EMAIL
@@ -75,13 +105,14 @@ exports.verifyEmail = catchAsyncError(async (req, res, next) => {
 
   let user = await User.findOne({ email });
   if (!user) {
-    user = await User.create({
+    user = new User({
       name: verificationData.name,
       email: verificationData.email,
-      password: verificationData.password,
-      avatar: verificationData.avatar,
+      password: verificationData.password, // already a bcrypt hash
       isVerified: true
     });
+    user.$locals.skipPasswordHash = true;
+    await user.save();
   } else {
     user.isVerified = true;
     await user.save();
@@ -89,13 +120,9 @@ exports.verifyEmail = catchAsyncError(async (req, res, next) => {
 
   await Verification.deleteOne({ _id: verificationData._id });
 
-  const authToken = user.getJwtToken();
-
   res.status(200).json({
     success: true,
-    message: 'Email verified successfully',
-    token: authToken,
-    user
+    message: 'Email verified successfully'
   });
 });
 
@@ -149,9 +176,11 @@ exports.getUserProfile = catchAsyncError(async (req, res) => {
 
 // LOGOUT
 exports.logoutUser = (req, res) => {
-  res.cookie('token', null, {
-    expires: new Date(Date.now()),
+  res.cookie('token', '', {
+    expires: new Date(0),
     httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'Lax'
   }).status(200).json({ success: true, message: 'Logged out successfully' });
 };
 
@@ -222,10 +251,9 @@ exports.changePassword = catchAsyncError(async (req, res, next) => {
 
 // UPDATE PROFILE
 exports.updateProfile = catchAsyncError(async (req, res) => {
-  const updates = {
-    name: req.body.name,
-    email: req.body.email
-  };
+  const updates = {};
+  if (req.body.name) updates.name = req.body.name;
+  if (req.body.email) updates.email = req.body.email;
 
   if (req.file) {
     updates.avatar = req.file.path;
@@ -257,11 +285,10 @@ exports.getUser = catchAsyncError(async (req, res, next) => {
 
 // 🔐 ADMIN: UPDATE USER
 exports.updateUser = catchAsyncError(async (req, res) => {
-  const updates = {
-    name: req.body.name,
-    email: req.body.email,
-    role: req.body.role
-  };
+  const updates = {};
+  ['name', 'email', 'role'].forEach((f) => {
+    if (req.body[f] !== undefined) updates[f] = req.body[f];
+  });
   const user = await User.findByIdAndUpdate(req.params.id, updates, {
     new: true,
     runValidators: true

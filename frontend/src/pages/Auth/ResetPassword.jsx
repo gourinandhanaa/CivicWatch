@@ -23,7 +23,7 @@ const ResetPassword = () => {
 
     try {
       await axios.post(
-        `http://localhost:8000/api/v1/auth/password/reset/${token}`,
+        `${process.env.REACT_APP_API_URL || 'http://localhost:8000/api/v1'}/auth/password/reset/${token}`,
         { password, confirmPassword },
         {
           headers: { 'Content-Type': 'application/json' },

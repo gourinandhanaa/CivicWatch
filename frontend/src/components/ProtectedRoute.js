@@ -1,24 +1,15 @@
-import { useEffect } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
+import { useSelector } from 'react-redux';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
-import { loadUser } from '../redux/slices/authSlice';
 import LoadingSpinner from './LoadingSpinner';
 
 const ProtectedRoute = ({ allowedRoles, redirectPath = '/login' }) => {
-  const dispatch = useDispatch();
   const location = useLocation();
 
-  const { isAuthenticated, user, role, isLoading } = useSelector((state) => state.auth);
-
-  // ✅ Attempt to load user if not already authenticated
-  useEffect(() => {
-    if (!isAuthenticated && localStorage.getItem('token')) {
-      dispatch(loadUser());
-    }
-  }, [dispatch, isAuthenticated]);
+  const { isAuthenticated, user, isLoading, authChecked } = useSelector((state) => state.auth);
 
   // 🔄 Show loading spinner during auth check
-  if (isLoading) {
+  // Wait for the first session check (App dispatches loadUser on startup)
+  if (isLoading || !authChecked) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <LoadingSpinner centered />

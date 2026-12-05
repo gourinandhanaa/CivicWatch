@@ -1,2 +1,7 @@
 node_modules
 .env
+*.env
+backend/config/config.env
+backend/data/*
+!backend/data/issues.json
+frontend/build

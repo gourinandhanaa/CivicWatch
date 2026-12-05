@@ -1,0 +1,42 @@
+# Render Blueprint: one web service that runs the API and serves the built React app.
+services:
+  - type: web
+    name: civicwatch
+    runtime: node
+    plan: free
+    buildCommand: npm run render-build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NODE_VERSION
+        value: 20
+      - key: JWT_EXPIRES_TIME
+        value: 7d
+      - key: COOKIE_EXPIRES_TIME
+        value: "7"
+      - key: MONGO_URI          # MongoDB Atlas connection string
+        sync: false
+      - key: FRONTEND_URL       # this service's public URL, e.g. https://civicwatch.onrender.com
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM_NAME
+        value: CivicWatch
+      - key: SMTP_FROM_EMAIL
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
