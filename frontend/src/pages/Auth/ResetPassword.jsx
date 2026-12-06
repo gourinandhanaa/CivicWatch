@@ -1,6 +1,10 @@
 import React, { useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import axios from 'axios';
+import { ArrowLeftIcon, ExclamationCircleIcon, CheckCircleIcon } from '@heroicons/react/24/solid';
+import AuthShell from '../../components/AuthShell';
+import PasswordInput from '../../components/PasswordInput';
+import Spinner from '../../components/Spinner';
 
 const ResetPassword = () => {
   const { token } = useParams();
@@ -8,66 +12,61 @@ const ResetPassword = () => {
 
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [message, setMessage] = useState('');
+  const [status, setStatus] = useState(null); // { ok, text }
+  const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (password.length < 7) {
-      return setMessage('Password must be at least 7 characters');
-    }
+    if (password.length < 6) return setStatus({ ok: false, text: 'Password must be at least 6 characters' });
+    if (password !== confirmPassword) return setStatus({ ok: false, text: 'Passwords do not match' });
 
-    if (password !== confirmPassword) {
-      return setMessage('Passwords do not match');
-    }
-
+    setLoading(true);
+    setStatus(null);
     try {
       await axios.post(
         `${process.env.REACT_APP_API_URL || 'http://localhost:8000/api/v1'}/auth/password/reset/${token}`,
         { password, confirmPassword },
-        {
-          headers: { 'Content-Type': 'application/json' },
-        }
+        { headers: { 'Content-Type': 'application/json' } }
       );
-
-      setMessage('✅ Password reset successful! Redirecting to login...');
+      setStatus({ ok: true, text: 'Password reset successful! Redirecting to sign in…' });
       setTimeout(() => navigate('/login'), 2000);
     } catch (error) {
-      console.error(error.response?.data);
-      setMessage(error.response?.data?.message || '❌ Password reset failed');
+      setStatus({ ok: false, text: error.response?.data?.message || 'Password reset failed. The link may have expired.' });
+      setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-100 px-4">
-      <form
-        onSubmit={handleSubmit}
-        className="bg-white shadow-md rounded px-8 pt-6 pb-8 w-full max-w-md"
-      >
-        <h2 className="text-2xl font-bold mb-4 text-center">Reset Password</h2>
-        {message && <p className="text-red-500 text-center mb-4">{message}</p>}
-        <input
-          type="password"
-          placeholder="New Password"
-          className="w-full p-2 border border-gray-300 rounded mb-4"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-        <input
-          type="password"
-          placeholder="Confirm New Password"
-          className="w-full p-2 border border-gray-300 rounded mb-4"
-          value={confirmPassword}
-          onChange={(e) => setConfirmPassword(e.target.value)}
-        />
-        <button
-          type="submit"
-          className="w-full bg-blue-500 text-white py-2 rounded hover:bg-blue-600"
-        >
-          Reset Password
+    <AuthShell
+      title="Set a new password"
+      subtitle="Choose a strong password you haven't used before."
+      footer={
+        <Link to="/login" className="inline-flex items-center gap-1.5 font-semibold text-brand-600 hover:text-brand-700">
+          <ArrowLeftIcon className="h-4 w-4" /> Back to sign in
+        </Link>
+      }
+    >
+      {status && (
+        <div className={`${status.ok ? 'alert-success' : 'alert-error'} mb-5`} role="alert">
+          {status.ok ? <CheckCircleIcon className="mt-0.5 h-5 w-5 shrink-0" /> : <ExclamationCircleIcon className="mt-0.5 h-5 w-5 shrink-0" />}
+          <span>{status.text}</span>
+        </div>
+      )}
+      <form className="space-y-5" onSubmit={handleSubmit}>
+        <div>
+          <label htmlFor="password" className="label">New password</label>
+          <PasswordInput id="password" autoComplete="new-password" placeholder="At least 6 characters" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </div>
+        <div>
+          <label htmlFor="confirm" className="label">Confirm new password</label>
+          <PasswordInput id="confirm" autoComplete="new-password" placeholder="Re-enter the password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
+        </div>
+        <button type="submit" disabled={loading} className="btn-primary w-full py-3">
+          {loading ? (<><Spinner /> Saving…</>) : 'Reset password'}
         </button>
       </form>
-    </div>
+    </AuthShell>
   );
 };
 

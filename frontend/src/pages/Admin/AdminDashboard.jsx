@@ -1,20 +1,18 @@
 import React, { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useSelector, useDispatch } from 'react-redux';
-import { logoutUser } from '../../redux/slices/authSlice';
 import { fetchAdminStats } from '../../redux/slices/adminSlice';
 import {
   DocumentTextIcon,
   UsersIcon,
   ClockIcon,
-  CheckCircleIcon,
-  ChartBarIcon,
-  Cog6ToothIcon,
-  ArrowLeftOnRectangleIcon,
-  UserCircleIcon
-} from '@heroicons/react/24/solid';
+  CheckCircleIcon
+} from '@heroicons/react/24/outline';
 import LoadingSpinner from '../../components/LoadingSpinner';
 import DashboardCard from '../../components/DashboardCard';
+import PageHeader from '../../components/PageHeader';
+import RefreshButton from '../../components/RefreshButton';
+import EmptyState from '../../components/EmptyState';
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
@@ -31,215 +29,118 @@ const AdminDashboard = () => {
 
   const handleRefresh = () => dispatch(fetchAdminStats());
 
-  const handleLogout = () => {
-    dispatch(logoutUser());
-    navigate('/login');
-  };
-
   if (loading) {
-    return (
-      <div className="flex justify-center items-center h-screen">
-        <LoadingSpinner size="lg" />
-      </div>
-    );
+    return <LoadingSpinner size="lg" centered />;
   }
 
+  const rate = Math.min(100, Math.max(0, Number(stats.resolutionRate) || 0));
+  const recentUsers = stats.recentUsers || [];
+  const recentReports = stats.recentReports || [];
+
   return (
-    <div className="flex min-h-screen bg-gray-100">
-      {/* Sidebar */}
-      <div className="hidden md:flex md:flex-shrink-0">
-        <div className="flex flex-col w-64 bg-gradient-to-b from-blue-800 to-indigo-900">
-          <div className="flex items-center justify-center h-16 px-4 bg-blue-900">
-            <h1 className="text-white text-xl font-bold">CivicWatch Admin</h1>
-          </div>
-          <div className="flex flex-col flex-grow px-4 py-8 overflow-y-auto">
-            <div
-              className="flex items-center mb-8 p-4 bg-blue-700 rounded-lg cursor-pointer"
-              onClick={() => navigate('/admin/profile')}
-            >
-              <div className="flex-shrink-0">
-                {user?.avatar ? (
-                  <img
-                    src={user.avatar}
-                    alt="Admin Avatar"
-                    className="h-12 w-12 rounded-full object-cover border-2 border-blue-300"
-                  />
-                ) : (
-                  <UserCircleIcon className="h-12 w-12 text-blue-200" />
-                )}
-              </div>
-              <div className="ml-3">
-                <p className="text-sm font-medium text-white">
-                  {user?.name || 'Admin'}
-                </p>
-                <p className="text-xs font-medium text-blue-200">Administrator</p>
-              </div>
-            </div>
+    <>
+      <PageHeader
+        title={`Welcome back, ${user?.name?.split(' ')[0] || 'Admin'}`}
+        subtitle="Here's what's happening across CivicWatch today."
+        actions={<RefreshButton onClick={handleRefresh} />}
+      />
 
-            <nav className="flex-1 space-y-2">
-              <button
-                onClick={() => navigate('/admin/dashboard')}
-                className="flex items-center w-full px-4 py-3 text-sm font-medium text-white bg-blue-700 rounded-lg"
-              >
-                <ChartBarIcon className="h-5 w-5 mr-3" />
-                Dashboard
-              </button>
-              <button
-                onClick={() => navigate('/admin/reports')}
-                className="flex items-center w-full px-4 py-3 text-sm font-medium text-blue-200 hover:text-white hover:bg-blue-600 rounded-lg transition"
-              >
-                <DocumentTextIcon className="h-5 w-5 mr-3" />
-                Manage Reports
-              </button>
-              <button
-                onClick={() => navigate('/admin/users')}
-                className="flex items-center w-full px-4 py-3 text-sm font-medium text-blue-200 hover:text-white hover:bg-blue-600 rounded-lg transition"
-              >
-                <UsersIcon className="h-5 w-5 mr-3" />
-                Manage Users
-              </button>
-              <button
-                onClick={() => navigate('/admin/settings')}
-                className="flex items-center w-full px-4 py-3 text-sm font-medium text-blue-200 hover:text-white hover:bg-blue-600 rounded-lg transition"
-              >
-                <Cog6ToothIcon className="h-5 w-5 mr-3" />
-                System Settings
-              </button>
-            </nav>
+      <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+        <DashboardCard
+          title="Total Users"
+          value={stats.users || 0}
+          icon={<UsersIcon />}
+          color="blue"
+          description={`${stats.newUsersThisWeek || 0} new this week`}
+        />
+        <DashboardCard
+          title="Total Reports"
+          value={stats.reports || 0}
+          icon={<DocumentTextIcon />}
+          color="indigo"
+          description="All issues reported"
+        />
+        <DashboardCard
+          title="Pending Reports"
+          value={stats.pendingReports || 0}
+          icon={<ClockIcon />}
+          color="amber"
+          description="Awaiting resolution"
+        />
+        <DashboardCard
+          title="Resolved Reports"
+          value={stats.resolvedReports || 0}
+          icon={<CheckCircleIcon />}
+          color="emerald"
+          description="Successfully closed"
+        />
+      </div>
 
-            <div className="mt-auto pt-4">
-              <button
-                onClick={handleLogout}
-                className="flex items-center w-full px-4 py-3 text-sm font-medium text-blue-200 hover:text-white hover:bg-blue-600 rounded-lg transition"
-              >
-                <ArrowLeftOnRectangleIcon className="h-5 w-5 mr-3" />
-                Logout
-              </button>
-            </div>
-          </div>
+      <section className="card card-pad mt-6" aria-labelledby="rate-heading">
+        <div className="flex items-center justify-between">
+          <h2 id="rate-heading" className="text-base font-semibold text-slate-900">Resolution rate</h2>
+          <span className="text-sm font-semibold text-emerald-600">{rate}%</span>
         </div>
-      </div>
+        <div
+          className="mt-3 h-2.5 w-full overflow-hidden rounded-full bg-slate-100"
+          role="progressbar"
+          aria-valuenow={rate}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label="Resolution rate"
+        >
+          <div className="h-full rounded-full bg-emerald-500 transition-all" style={{ width: `${rate}%` }} />
+        </div>
+        <p className="mt-2 text-sm text-slate-500">Share of all reported issues that have been resolved.</p>
+      </section>
 
-      {/* Main Content */}
-      <div className="flex-1 flex flex-col overflow-hidden">
-        <header className="md:hidden flex items-center justify-between px-4 py-3 bg-white border-b border-gray-200">
-          <button className="text-gray-500 focus:outline-none">
-            <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
-            </svg>
-          </button>
-          <h1 className="text-xl font-bold text-gray-800">Admin Dashboard</h1>
-          <UserCircleIcon className="h-8 w-8 text-gray-500" />
-        </header>
-
-        <main className="flex-1 overflow-y-auto p-6">
-          <div className="max-w-6xl mx-auto">
-            <div className="flex justify-between items-center mb-8">
-              <div>
-                <h2 className="text-2xl md:text-3xl font-bold text-gray-800">
-                  Welcome, {user?.name?.split(' ')[0] || 'Admin'}! 👋
-                </h2>
-                <p className="text-gray-600 mt-1">
-                  Here's what's happening with your system today
-                </p>
-              </div>
-              <button
-                onClick={handleRefresh}
-                className="bg-white hover:bg-gray-50 text-gray-700 px-4 py-2 rounded-lg font-medium shadow-sm border border-gray-200 transition flex items-center"
-              >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  className="h-5 w-5 mr-2"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"
-                  />
-                </svg>
-                Refresh
-              </button>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              <DashboardCard
-                title="Total Users"
-                value={stats.users || 0}
-                icon={<UsersIcon className="h-8 w-8 text-blue-500" />}
-                color="blue"
-                trend={stats.newUsersThisWeek || 0}
-                trendLabel="No. of Users"
-              />
-              <DashboardCard
-                title="Total Reports"
-                value={stats.reports || 0}
-                icon={<DocumentTextIcon className="h-8 w-8 text-indigo-500" />}
-                color="indigo"
-                trend={stats.reportsTrend || 0}
-                trendLabel="Total No. of reports"
-              />
-              <DashboardCard
-                title="Pending Reports"
-                value={stats.pendingReports || 0}
-                icon={<ClockIcon className="h-8 w-8 text-amber-500" />}
-                color="amber"
-                trend={stats.pendingTrend || 0}
-                trendLabel="No. of reports pending"
-              />
-              <DashboardCard
-                title="Resolution Rate"
-                value={`${stats.resolutionRate || 0}%`}
-                icon={<CheckCircleIcon className="h-8 w-8 text-emerald-500" />}
-                color="emerald"
-                trend={stats.resolutionTrend || 0}
-                trendLabel="improvement"
-              />
-            </div>
-
-            {/* Recent Activity */}
-            <div className="mt-12 bg-white rounded-xl shadow-sm p-6">
-              <h3 className="text-lg font-semibold text-gray-800 mb-4">Recent Activity</h3>
-              <div className="space-y-4">
-                {(stats.recentUsers || []).map((u, index) => (
-                  <div key={`user-${index}`} className="flex items-start pb-4 border-b border-gray-100 last:border-0">
-                    <div className="flex-shrink-0 h-10 w-10 rounded-full bg-blue-50 flex items-center justify-center">
-                      <UsersIcon className="h-5 w-5 text-blue-600" />
-                    </div>
-                    <div className="ml-4">
-                      <p className="text-sm font-medium text-gray-800">
-                        New user <strong>{u.name}</strong> registered
-                      </p>
-                      <p className="text-xs text-gray-500 mt-1">
-                        {new Date(u.createdAt).toLocaleString()}
-                      </p>
-                    </div>
+      <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <section className="card card-pad" aria-labelledby="recent-users">
+          <h2 id="recent-users" className="mb-4 text-base font-semibold text-slate-900">Recent users</h2>
+          {recentUsers.length === 0 ? (
+            <EmptyState icon={<UsersIcon className="h-7 w-7" />} title="No new users" message="Newly registered users will appear here." />
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {recentUsers.map((u, index) => (
+                <li key={`user-${index}`} className="flex items-center gap-4 py-3 first:pt-0 last:pb-0">
+                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand-50 text-brand-600">
+                    <UsersIcon className="h-5 w-5" />
                   </div>
-                ))}
-                {(stats.recentReports || []).map((r, index) => (
-                  <div key={`report-${index}`} className="flex items-start pb-4 border-b border-gray-100 last:border-0">
-                    <div className="flex-shrink-0 h-10 w-10 rounded-full bg-blue-50 flex items-center justify-center">
-                      <DocumentTextIcon className="h-5 w-5 text-indigo-600" />
-                    </div>
-                    <div className="ml-4">
-                      <p className="text-sm font-medium text-gray-800">
-                        New issue <strong>{r.title}</strong> reported
-                      </p>
-                      <p className="text-xs text-gray-500 mt-1">
-                        {new Date(r.createdAt).toLocaleString()}
-                      </p>
-                    </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-slate-900">{u.name}</p>
+                    <p className="text-xs text-slate-500">Registered {new Date(u.createdAt).toLocaleString()}</p>
                   </div>
-                ))}
-              </div>
-            </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className="card card-pad" aria-labelledby="recent-reports">
+          <div className="mb-4 flex items-center justify-between">
+            <h2 id="recent-reports" className="text-base font-semibold text-slate-900">Recent reports</h2>
+            <button type="button" className="btn-ghost btn-sm" onClick={() => navigate('/admin/reports')}>View all</button>
           </div>
-        </main>
+          {recentReports.length === 0 ? (
+            <EmptyState icon={<DocumentTextIcon className="h-7 w-7" />} title="No recent reports" message="New issues will appear here." />
+          ) : (
+            <ul className="divide-y divide-slate-100">
+              {recentReports.map((r, index) => (
+                <li key={`report-${index}`} className="flex items-center gap-4 py-3 first:pt-0 last:pb-0">
+                  <div className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-indigo-50 text-indigo-600">
+                    <DocumentTextIcon className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium text-slate-900">{r.title}</p>
+                    <p className="text-xs text-slate-500">Reported {new Date(r.createdAt).toLocaleString()}</p>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
       </div>
-    </div>
+    </>
   );
 };
 

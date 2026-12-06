@@ -7,6 +7,7 @@ import 'react-toastify/dist/ReactToastify.css';
 
 // Layout
 import UserLayout from './pages/User/UserLayout';
+import AppLayout from './components/AppLayout';
 
 // Public Pages
 import Welcome from './pages/Welcome';
@@ -77,12 +78,14 @@ function App() {
 
         {/* Protected Admin Routes */}
         <Route element={<ProtectedRoute allowedRoles={['admin']} />}>
+          <Route element={<AppLayout />}>
           <Route path="/admin/dashboard" element={<AdminDashboard />} />
           <Route path="/admin/profile" element={<AdminProfilePage />} />
           <Route path="/admin/reports" element={<AdminReports />} />
           <Route path="/admin/reports/:id" element={<AdminReportDetails />} />
           <Route path="/admin/users" element={<AdminUsers />} />
           <Route path="/admin/settings" element={<AdminSettings />} />
+          </Route>
         </Route>
 
         {/* Protected User Routes (with User Layout) */}
@@ -98,7 +101,9 @@ function App() {
 
         {/* Shared route: Change Password for both roles */}
         <Route element={<ProtectedRoute allowedRoles={['admin', 'user']} />}>
-          <Route path="/change-password" element={<ChangePassword />} />
+          <Route element={<AppLayout />}>
+            <Route path="/change-password" element={<ChangePassword />} />
+          </Route>
         </Route>
 
         {/* Catch-all */}

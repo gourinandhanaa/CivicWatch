@@ -1,24 +1,25 @@
 import React, { useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { fetchAllReports } from '../../redux/slices/adminSlice';
-import { logoutUser } from '../../redux/slices/authSlice';
 import { useNavigate } from 'react-router-dom';
 import {
   DocumentTextIcon,
-  UsersIcon,
-  Cog6ToothIcon,
-  ArrowLeftOnRectangleIcon,
-  UserCircleIcon,
-  ChartBarIcon
-} from '@heroicons/react/24/solid';
+  MagnifyingGlassIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  EyeIcon
+} from '@heroicons/react/24/outline';
 import LoadingSpinner from '../../components/LoadingSpinner';
+import PageHeader from '../../components/PageHeader';
+import EmptyState from '../../components/EmptyState';
+import { StatusBadge, SeverityBadge } from '../../components/StatusBadge';
 
 const AdminReports = () => {
   const dispatch = useDispatch();
   const navigate = useNavigate();
 
   const { reports = [], loading, count = 0, error } = useSelector((state) => state.admin);
-  const { isAuthenticated, role, user } = useSelector((state) => state.auth);
+  const { isAuthenticated, role } = useSelector((state) => state.auth);
   const [searchTerm, setSearchTerm] = useState('');
   const [page, setPage] = useState(1);
 
@@ -40,162 +41,113 @@ const AdminReports = () => {
     dispatch(fetchAllReports({ keyword: searchTerm, page: 1 }));
   };
 
-  const handleLogout = () => {
-    dispatch(logoutUser());
-    navigate('/login');
-  };
-
   return (
-    <div className="flex min-h-screen bg-gray-100">
-      {/* Sidebar */}
-      <div className="hidden md:flex md:flex-shrink-0">
-        <div className="flex flex-col w-64 bg-gradient-to-b from-blue-800 to-indigo-900">
-          <div className="flex items-center justify-center h-16 px-4 bg-blue-900">
-            <h1 className="text-white text-xl font-bold">CivicWatch Admin</h1>
-          </div>
-          <div className="flex flex-col flex-grow px-4 py-8 overflow-y-auto">
-            <div
-              className="flex items-center mb-8 p-4 bg-blue-700 rounded-lg cursor-pointer"
-              onClick={() => navigate('/admin/profile')}
-            >
-              <div className="flex-shrink-0">
-                {user?.avatar ? (
-                  <img
-                    src={user.avatar}
-                    alt="Admin Avatar"
-                    className="h-12 w-12 rounded-full object-cover border-2 border-blue-300"
-                  />
-                ) : (
-                  <UserCircleIcon className="h-12 w-12 text-blue-200" />
-                )}
-              </div>
-              <div className="ml-3">
-                <p className="text-sm font-medium text-white">{user?.name || 'Admin'}</p>
-                <p className="text-xs font-medium text-blue-200">Administrator</p>
-              </div>
-            </div>
+    <>
+      <PageHeader
+        title="Manage Reports"
+        subtitle="Search, review and update community issue reports."
+      />
 
-            <nav className="flex-1 space-y-2">
-              <button
-                onClick={() => navigate('/admin/dashboard')}
-                className="flex items-center w-full px-4 py-3 text-sm font-medium text-blue-200 hover:text-white hover:bg-blue-600 rounded-lg transition"
-              >
-                <ChartBarIcon className="h-5 w-5 mr-3" />
-                Dashboard
-              </button>
-              <button
-                onClick={() => navigate('/admin/reports')}
-                className="flex items-center w-full px-4 py-3 text-sm font-medium text-white bg-blue-700 rounded-lg"
-              >
-                <DocumentTextIcon className="h-5 w-5 mr-3" />
-                Manage Reports
-              </button>
-              <button
-                onClick={() => navigate('/admin/users')}
-                className="flex items-center w-full px-4 py-3 text-sm font-medium text-blue-200 hover:text-white hover:bg-blue-600 rounded-lg transition"
-              >
-                <UsersIcon className="h-5 w-5 mr-3" />
-                Manage Users
-              </button>
-              <button
-                onClick={() => navigate('/admin/settings')}
-                className="flex items-center w-full px-4 py-3 text-sm font-medium text-blue-200 hover:text-white hover:bg-blue-600 rounded-lg transition"
-              >
-                <Cog6ToothIcon className="h-5 w-5 mr-3" />
-                System Settings
-              </button>
-            </nav>
-
-            <div className="mt-auto pt-4">
-              <button
-                onClick={handleLogout}
-                className="flex items-center w-full px-4 py-3 text-sm font-medium text-blue-200 hover:text-white hover:bg-blue-600 rounded-lg transition"
-              >
-                <ArrowLeftOnRectangleIcon className="h-5 w-5 mr-3" />
-                Logout
-              </button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Main Content */}
-      <div className="flex-1 p-6">
-        <h1 className="text-2xl font-bold text-gray-800 mb-4">Manage Reports</h1>
-
-        {/* Search Bar */}
-        <form onSubmit={handleSearch} className="mb-6 flex items-center gap-4">
+      <form onSubmit={handleSearch} className="mb-6 flex flex-col gap-3 sm:flex-row" role="search">
+        <div className="relative flex-1">
+          <label htmlFor="report-search" className="sr-only">Search reports</label>
+          <MagnifyingGlassIcon className="pointer-events-none absolute left-3.5 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" aria-hidden="true" />
           <input
+            id="report-search"
             type="text"
             placeholder="Search by title or pincode"
-            className="w-full px-4 py-2 border rounded-lg shadow-sm"
+            className="input pl-11"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
           />
+        </div>
+        <button type="submit" className="btn-primary">Search</button>
+      </form>
+
+      {loading ? (
+        <LoadingSpinner size="lg" centered />
+      ) : error ? (
+        <div className="alert-error" role="alert">{error}</div>
+      ) : reports.length === 0 ? (
+        <EmptyState
+          icon={<DocumentTextIcon className="h-7 w-7" />}
+          title="No reports found"
+          message="Try a different title or pincode, or check back later."
+        />
+      ) : (
+        <div className="table-wrap">
+          <table className="table">
+            <thead>
+              <tr>
+                <th scope="col">Report</th>
+                <th scope="col">Status</th>
+                <th scope="col">Severity</th>
+                <th scope="col">Category</th>
+                <th scope="col">Location</th>
+                <th scope="col">Reporters</th>
+                <th scope="col">Date</th>
+                <th scope="col"><span className="sr-only">Actions</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {reports.map((report) => (
+                <tr key={report._id}>
+                  <td className="max-w-xs">
+                    <p className="truncate font-medium text-slate-900">{report.title}</p>
+                  </td>
+                  <td><StatusBadge status={report.status || 'Pending'} /></td>
+                  <td><SeverityBadge severity={report.severity} /></td>
+                  <td className="whitespace-nowrap">{report.category || '—'}</td>
+                  <td className="whitespace-nowrap">
+                    {report.location}
+                    {report.pincode ? <span className="text-slate-400"> · {report.pincode}</span> : null}
+                  </td>
+                  <td>{report.reporters?.length || 0}</td>
+                  <td className="whitespace-nowrap">
+                    {report.createdAt ? new Date(report.createdAt).toLocaleDateString() : '—'}
+                  </td>
+                  <td className="text-right">
+                    <button
+                      type="button"
+                      onClick={() => navigate(`/admin/reports/${report._id}`)}
+                      className="btn-secondary btn-sm"
+                      aria-label={`View ${report.title}`}
+                    >
+                      <EyeIcon className="h-4 w-4" />
+                      View
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {count > 2 && (
+        <nav className="mt-6 flex items-center justify-between" aria-label="Pagination">
           <button
-            type="submit"
-            className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 rounded-lg font-medium"
+            type="button"
+            disabled={page === 1}
+            onClick={() => setPage((prev) => Math.max(prev - 1, 1))}
+            className="btn-secondary"
           >
-            Search
+            <ChevronLeftIcon className="h-4 w-4" />
+            Previous
           </button>
-        </form>
-
-        {/* Loading & Report Cards */}
-        {loading ? (
-          <LoadingSpinner size="lg" />
-        ) : error ? (
-          <p className="text-red-500 mb-4">{error}</p>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {reports.length === 0 ? (
-              <p className="text-gray-600">No reports found.</p>
-            ) : (
-              reports.map((report) => (
-                <div key={report._id} className="bg-white rounded-lg shadow p-4">
-                  <div className="flex items-center mb-2">
-                    <DocumentTextIcon className="h-5 w-5 text-indigo-500 mr-2" />
-                    <h3 className="font-semibold text-lg">{report.title}</h3>
-                  </div>
-                  <p className="text-sm text-gray-700">{report.description}</p>
-                  <div className="mt-2 text-sm text-gray-500">
-                    📍 {report.location}, PIN: {report.pincode}
-                  </div>
-                  <div className="mt-1 text-sm text-gray-500">
-                    Severity: {report.severity}, Status: {report.status || 'Pending'}
-                  </div>
-                  <button
-                    onClick={() => navigate(`/admin/reports/${report._id}`)}
-                    className="mt-3 text-indigo-600 hover:underline text-sm"
-                  >
-                    View Details
-                  </button>
-                </div>
-              ))
-            )}
-          </div>
-        )}
-
-        {/* Pagination */}
-        {count > 2 && (
-          <div className="mt-6 flex justify-center gap-4">
-            <button
-              disabled={page === 1}
-              onClick={() => setPage((prev) => Math.max(prev - 1, 1))}
-              className="px-4 py-2 bg-gray-200 rounded disabled:opacity-50"
-            >
-              Previous
-            </button>
-            <button
-              disabled={reports.length < 2}
-              onClick={() => setPage((prev) => prev + 1)}
-              className="px-4 py-2 bg-gray-200 rounded disabled:opacity-50"
-            >
-              Next
-            </button>
-          </div>
-        )}
-      </div>
-    </div>
+          <span className="text-sm text-slate-500">Page {page}</span>
+          <button
+            type="button"
+            disabled={reports.length < 2}
+            onClick={() => setPage((prev) => prev + 1)}
+            className="btn-secondary"
+          >
+            Next
+            <ChevronRightIcon className="h-4 w-4" />
+          </button>
+        </nav>
+      )}
+    </>
   );
 };
 

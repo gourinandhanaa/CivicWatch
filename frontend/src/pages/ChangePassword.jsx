@@ -3,6 +3,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { changePassword } from '../redux/slices/authSlice';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
+import PageHeader from '../components/PageHeader';
 
 const ChangePassword = () => {
   const dispatch = useDispatch();
@@ -12,6 +13,8 @@ const ChangePassword = () => {
   const [oldPassword, setOldPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+
+  const mismatch = confirmPassword.length > 0 && newPassword !== confirmPassword;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -35,52 +38,59 @@ const ChangePassword = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-100 px-4">
-      <div className="max-w-md w-full bg-white p-8 rounded-xl shadow-md">
-        <h2 className="text-2xl font-bold text-gray-800 mb-6 text-center">🔐 Change Password</h2>
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Old Password</label>
-            <input
-              type="password"
-              value={oldPassword}
-              onChange={(e) => setOldPassword(e.target.value)}
-              required
-              className="w-full border border-gray-300 rounded-lg px-4 py-2"
-              placeholder="Enter old password"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">New Password</label>
-            <input
-              type="password"
-              value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
-              required
-              className="w-full border border-gray-300 rounded-lg px-4 py-2"
-              placeholder="Enter new password"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Confirm New Password</label>
-            <input
-              type="password"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              required
-              className="w-full border border-gray-300 rounded-lg px-4 py-2"
-              placeholder="Confirm new password"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-blue-600 hover:bg-blue-700 text-white font-semibold py-2 rounded-lg transition"
-          >
+    <div className="mx-auto max-w-xl">
+      <PageHeader title="Change Password" subtitle="Choose a strong password you don't use elsewhere." />
+
+      <form onSubmit={handleSubmit} className="card card-pad space-y-5" noValidate={false}>
+        <div>
+          <label htmlFor="old-password" className="label">Old Password</label>
+          <input
+            id="old-password"
+            type="password"
+            autoComplete="current-password"
+            value={oldPassword}
+            onChange={(e) => setOldPassword(e.target.value)}
+            required
+            className="input"
+            placeholder="Enter old password"
+          />
+        </div>
+        <div>
+          <label htmlFor="new-password" className="label">New Password</label>
+          <input
+            id="new-password"
+            type="password"
+            autoComplete="new-password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            required
+            className="input"
+            placeholder="Enter new password"
+          />
+        </div>
+        <div>
+          <label htmlFor="confirm-password" className="label">Confirm New Password</label>
+          <input
+            id="confirm-password"
+            type="password"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            required
+            aria-invalid={mismatch}
+            aria-describedby={mismatch ? 'confirm-error' : undefined}
+            className={`input ${mismatch ? 'input-error' : ''}`}
+            placeholder="Confirm new password"
+          />
+          {mismatch && <p id="confirm-error" className="field-error">New passwords do not match</p>}
+        </div>
+        <div className="flex flex-col-reverse gap-3 pt-2 sm:flex-row sm:justify-end">
+          <button type="button" onClick={() => navigate(-1)} className="btn-secondary">Cancel</button>
+          <button type="submit" disabled={loading} className="btn-primary">
             {loading ? 'Changing...' : 'Change Password'}
           </button>
-        </form>
-      </div>
+        </div>
+      </form>
     </div>
   );
 };

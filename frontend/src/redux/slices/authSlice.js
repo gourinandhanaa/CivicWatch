@@ -231,13 +231,16 @@ const authSlice = createSlice({
       .addCase(registerUser.pending, (state) => {
         state.isLoading = true;
         state.error = null;
+        state.message = null;
       })
       .addCase(registerUser.fulfilled, (state, { payload }) => {
         state.isLoading = false;
+        state.error = null;
         state.message = payload.message;
       })
       .addCase(registerUser.rejected, (state, { payload }) => {
         state.isLoading = false;
+        state.message = null;
         state.error = payload;
       })
 

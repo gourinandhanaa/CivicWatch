@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useSearchParams, Link } from 'react-router-dom';
+import Logo from '../../components/Logo';
 import axios from 'axios';
 import { FiCheckCircle, FiXCircle, FiLoader, FiMail } from 'react-icons/fi';
 
@@ -29,7 +30,7 @@ const VerifyEmail = () => {
 
       try {
         const baseUrl = process.env.REACT_APP_API_URL || 'http://localhost:8000/api/v1';
-        const response = await axios.get(`${baseUrl}/auth/verify-email`, {
+        await axios.get(`${baseUrl}/auth/verify-email`, {
           params: { token, email }
         });
 
@@ -59,35 +60,34 @@ const VerifyEmail = () => {
     verifyEmailToken();
   }, [searchParams]);
 
-  const StatusIcon = () => {
-    if (status.loading) return <FiLoader className="animate-spin" size={48} />;
-    if (status.success) return <FiCheckCircle size={48} className="text-green-500" />;
-    return <FiXCircle size={48} className="text-red-500" />;
-  };
+  const tone = status.loading
+    ? { ring: 'bg-brand-50 text-brand-600', title: 'Verifying your email…' }
+    : status.success
+    ? { ring: 'bg-emerald-50 text-emerald-600', title: 'Email verified' }
+    : { ring: 'bg-red-50 text-red-600', title: 'Verification failed' };
 
   return (
-    <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white rounded-lg shadow-md overflow-hidden">
-        <div className="bg-blue-600 p-6 text-center">
-          <FiMail className="mx-auto text-white" size={40} />
-          <h1 className="text-xl font-bold text-white mt-2">Email Verification</h1>
-        </div>
-
-        <div className="p-6">
-          <div className="flex flex-col items-center justify-center space-y-4">
-            <StatusIcon />
-            <h2 className={`text-xl font-semibold ${
-              status.loading ? 'text-blue-600' :
-              status.success ? 'text-green-600' : 'text-red-600'
-            }`}>
-              {status.loading ? 'Verifying...' :
-               status.success ? 'Success!' : 'Verification Failed'}
-            </h2>
-            <p className="text-gray-700 text-center">{status.message}</p>
-            {status.email && (
-              <p className="text-gray-500 text-sm">{status.email}</p>
-            )}
+    <div className="grid min-h-screen place-items-center bg-gradient-to-br from-brand-50 via-white to-slate-100 px-4 py-10">
+      <div className="w-full max-w-md animate-fade-up">
+        <Link to="/" className="mb-8 flex justify-center"><Logo /></Link>
+        <div className="card card-pad text-center sm:p-10">
+          <div className={`mx-auto grid h-16 w-16 place-items-center rounded-full ${tone.ring}`}>
+            {status.loading ? <FiLoader className="animate-spin" size={30} /> : status.success ? <FiCheckCircle size={30} /> : <FiXCircle size={30} />}
           </div>
+          <h1 className="mt-6 text-2xl font-bold">{tone.title}</h1>
+          <p className="mt-2 text-slate-500">{status.message}</p>
+          {status.email && (
+            <p className="mx-auto mt-4 inline-flex items-center gap-2 rounded-full bg-slate-100 px-3 py-1 text-sm text-slate-600">
+              <FiMail size={14} /> {status.email}
+            </p>
+          )}
+          {!status.loading && (
+            <div className="mt-8">
+              <Link to={status.success ? '/login' : '/register'} className="btn-primary w-full py-3">
+                {status.success ? 'Continue to sign in' : 'Back to sign up'}
+              </Link>
+            </div>
+          )}
         </div>
       </div>
     </div>

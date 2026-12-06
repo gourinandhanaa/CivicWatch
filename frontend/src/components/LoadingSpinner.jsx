@@ -1,28 +1,19 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 
-const LoadingSpinner = ({ size = 'md', color = 'blue-500', className = '' }) => {
-  const sizes = {
-    sm: 'h-6 w-6',
-    md: 'h-12 w-12',
-    lg: 'h-16 w-16',
-  };
+const sizes = { sm: 'h-5 w-5 border-2', md: 'h-9 w-9 border-[3px]', lg: 'h-12 w-12 border-4' };
 
-  const spinnerSize = sizes[size] || sizes.md;
-
-  return (
-    <div className="flex justify-center items-center">
-      <div
-        className={`animate-spin rounded-full border-4 border-t-transparent border-${color} ${spinnerSize} ${className}`}
-      ></div>
-    </div>
-  );
-};
+// `centered` fills a screen-height area (used by route guards)
+const LoadingSpinner = ({ size = 'md', className = '', centered = false }) => (
+  <div className={`flex items-center justify-center ${centered ? 'min-h-[50vh]' : ''}`} role="status" aria-label="Loading">
+    <div className={`animate-spin rounded-full border-brand-600 border-t-transparent ${sizes[size] || sizes.md} ${className}`} />
+  </div>
+);
 
 LoadingSpinner.propTypes = {
   size: PropTypes.oneOf(['sm', 'md', 'lg']),
-  color: PropTypes.string,
   className: PropTypes.string,
+  centered: PropTypes.bool
 };
 
 export default LoadingSpinner;

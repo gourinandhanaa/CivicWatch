@@ -1,12 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
+import { updateProfile, loadUser } from '../../redux/slices/authSlice';
 import {
-  updateProfile,
-  loadUser,
-} from '../../redux/slices/authSlice';
-import {
-  UserCircleIcon,
   PencilIcon,
   EnvelopeIcon,
   ShieldCheckIcon,
@@ -14,9 +10,22 @@ import {
   UserIcon,
   XMarkIcon,
   CheckIcon,
-  PhotoIcon,
-} from '@heroicons/react/24/solid';
+  CameraIcon
+} from '@heroicons/react/24/outline';
 import LoadingSpinner from '../../components/LoadingSpinner';
+import PageHeader from '../../components/PageHeader';
+
+const hasAvatar = (src) => Boolean(src) && !String(src).includes('YOUR_CLOUD_NAME');
+
+const InfoRow = ({ icon: Icon, label, children }) => (
+  <div className="flex items-start gap-3">
+    {Icon && <Icon className="mt-0.5 h-5 w-5 shrink-0 text-slate-400" />}
+    <div className="min-w-0 flex-1">
+      <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
+      <div className="mt-0.5 text-sm font-medium text-slate-900">{children}</div>
+    </div>
+  </div>
+);
 
 const ProfilePage = () => {
   const { user, loading } = useSelector((state) => state.auth);
@@ -32,7 +41,7 @@ const ProfilePage = () => {
     if (user) {
       setFormData({
         name: user.name || '',
-        email: user.email || '',
+        email: user.email || ''
       });
       setAvatarPreview(user.avatar || '');
     }
@@ -72,199 +81,170 @@ const ProfilePage = () => {
     }
   };
 
-  if (!user) return <LoadingSpinner size="lg" />;
+  if (!user) return <LoadingSpinner size="lg" centered />;
+
+  const initial = (user.name || user.email || '?').trim().charAt(0).toUpperCase();
+
+  const actions = isEditing ? (
+    <>
+      <button type="button" onClick={() => setIsEditing(false)} className="btn-secondary">
+        <XMarkIcon className="h-4 w-4" />
+        Cancel
+      </button>
+      <button type="submit" form="profile-form" disabled={loading} className="btn-primary">
+        {loading ? (
+          <>
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+            Saving...
+          </>
+        ) : (
+          <>
+            <CheckIcon className="h-4 w-4" />
+            Save
+          </>
+        )}
+      </button>
+    </>
+  ) : (
+    <button type="button" onClick={() => setIsEditing(true)} className="btn-primary">
+      <PencilIcon className="h-4 w-4" />
+      Edit profile
+    </button>
+  );
 
   return (
-    <main className="flex-1 overflow-y-auto p-6 bg-gray-100 min-h-screen">
-      <div className="max-w-4xl mx-auto">
-        <div className="bg-white rounded-xl shadow-sm overflow-hidden">
-          {/* Header */}
-          <div className="bg-gradient-to-r from-green-600 to-blue-600 p-6 text-white">
-            <div className="flex items-center">
-              <div className="flex-shrink-0 relative">
-                {avatarPreview ? (
-                  <img
-                    src={avatarPreview}
-                    alt="User Avatar"
-                    className="h-20 w-20 rounded-full object-cover border-4 border-white"
-                  />
-                ) : (
-                  <UserCircleIcon className="h-20 w-20 text-white" />
-                )}
-                {isEditing && (
-                  <div className="absolute bottom-0 right-0 bg-white rounded-full p-1 shadow">
-                    <label htmlFor="avatar-upload" className="cursor-pointer">
-                      <PhotoIcon className="h-5 w-5 text-green-600" />
-                      <input
-                        id="avatar-upload"
-                        type="file"
-                        accept="image/*"
-                        className="hidden"
-                        onChange={handleAvatarChange}
-                      />
-                    </label>
-                  </div>
-                )}
-              </div>
-              <div className="ml-6">
-                {isEditing ? (
-                  <input
-                    type="text"
-                    name="name"
-                    value={formData.name}
-                    onChange={handleChange}
-                    className="text-2xl font-bold bg-transparent border-b border-white focus:outline-none"
-                  />
-                ) : (
-                  <h2 className="text-2xl font-bold">{user.name}</h2>
-                )}
-                <p className="text-white text-opacity-90">{user.email}</p>
-                <div className="mt-2 flex items-center">
-                  <ShieldCheckIcon className="h-5 w-5 mr-1" />
-                  <span className="text-sm">Registered User</span>
-                </div>
-              </div>
-            </div>
-          </div>
+    <div className="mx-auto max-w-4xl">
+      <PageHeader title="Profile" subtitle="Manage your personal information." actions={actions} />
 
-          {/* Details */}
-          <div className="p-6">
-            <div className="flex justify-between items-center mb-6">
-              <h1 className="text-xl font-bold text-gray-800">Profile Information</h1>
-              {isEditing ? (
-                <div className="flex space-x-2">
-                  <button
-                    onClick={() => setIsEditing(false)}
-                    className="flex items-center px-3 py-1 bg-gray-200 text-gray-700 rounded-md hover:bg-gray-300"
-                  >
-                    <XMarkIcon className="h-4 w-4 mr-1" />
-                    Cancel
-                  </button>
-                  <button
-                    onClick={handleSubmit}
-                    disabled={loading}
-                    className="flex items-center px-3 py-1 bg-green-600 text-white rounded-md hover:bg-green-700 disabled:opacity-50"
-                  >
-                    {loading ? (
-                      <>
-                        <LoadingSpinner size="sm" className="mr-1" />
-                        Saving...
-                      </>
-                    ) : (
-                      <>
-                        <CheckIcon className="h-4 w-4 mr-1" />
-                        Save
-                      </>
-                    )}
-                  </button>
-                </div>
+      <form id="profile-form" onSubmit={handleSubmit}>
+        {/* Header card */}
+        <div className="card overflow-hidden">
+          <div className="h-24 bg-gradient-to-r from-brand-600 to-brand-400 sm:h-28" />
+          <div className="card-pad -mt-12 flex flex-col gap-4 pt-0 sm:-mt-14 sm:flex-row sm:items-end">
+            <div className="relative h-24 w-24 shrink-0 sm:h-28 sm:w-28">
+              {hasAvatar(avatarPreview) ? (
+                <img
+                  src={avatarPreview}
+                  alt={`${user.name}'s avatar`}
+                  className="h-full w-full rounded-full border-4 border-white object-cover shadow-card"
+                />
               ) : (
-                <button
-                  onClick={() => setIsEditing(true)}
-                  className="flex items-center px-3 py-1 bg-green-600 text-white rounded-md hover:bg-green-700"
+                <div
+                  className="grid h-full w-full place-items-center rounded-full border-4 border-white bg-brand-100 text-4xl font-bold text-brand-700 shadow-card"
+                  aria-label="Avatar placeholder"
                 >
-                  <PencilIcon className="h-4 w-4 mr-1" />
-                  Edit Profile
-                </button>
+                  {initial}
+                </div>
+              )}
+              {isEditing && (
+                <label
+                  htmlFor="avatar-upload"
+                  className="absolute bottom-0 right-0 grid h-9 w-9 cursor-pointer place-items-center rounded-full border border-slate-200 bg-white text-brand-600 shadow transition hover:bg-slate-50 focus-within:ring-2 focus-within:ring-brand-500"
+                  title="Change photo"
+                >
+                  <CameraIcon className="h-5 w-5" />
+                  <span className="sr-only">Change profile photo</span>
+                  <input
+                    id="avatar-upload"
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={handleAvatarChange}
+                  />
+                </label>
               )}
             </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {/* Personal Info */}
-              <div className="bg-gray-50 p-5 rounded-lg">
-                <h3 className="text-lg font-semibold mb-4 flex items-center">
-                  <UserIcon className="h-5 w-5 mr-2 text-green-600" />
-                  Personal Information
-                </h3>
-                <div className="space-y-3">
-                  <div>
-                    <p className="text-sm text-gray-500">Full Name</p>
-                    {isEditing ? (
-                      <input
-                        type="text"
-                        name="name"
-                        value={formData.name}
-                        onChange={handleChange}
-                        className="w-full px-3 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-green-500"
-                      />
-                    ) : (
-                      <p className="font-medium">{user.name}</p>
-                    )}
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-500">Email Address</p>
-                    {isEditing ? (
-                      <input
-                        type="email"
-                        name="email"
-                        value={formData.email}
-                        onChange={handleChange}
-                        className="w-full px-3 py-2 border rounded focus:outline-none focus:ring-2 focus:ring-green-500"
-                      />
-                    ) : (
-                      <p className="font-medium">{user.email}</p>
-                    )}
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-500">Account Status</p>
-                    <p className="font-medium flex items-center">
-                      {user.isVerified ? (
-                        <>
-                          <span className="h-2 w-2 rounded-full bg-green-500 mr-2" />
-                          Verified
-                        </>
-                      ) : (
-                        <>
-                          <span className="h-2 w-2 rounded-full bg-yellow-500 mr-2" />
-                          Unverified
-                        </>
-                      )}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Account Info */}
-              <div className="bg-gray-50 p-5 rounded-lg">
-                <h3 className="text-lg font-semibold mb-4 flex items-center">
-                  <ShieldCheckIcon className="h-5 w-5 mr-2 text-green-600" />
-                  Account Information
-                </h3>
-                <div className="space-y-3">
-                  <div>
-                    <p className="text-sm text-gray-500">Member Since</p>
-                    <p className="font-medium flex items-center">
-                      <CalendarIcon className="h-4 w-4 mr-1" />
-                      {user.createdAt
-                        ? new Date(user.createdAt).toLocaleDateString()
-                        : 'Not available'}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-gray-500">Email Status</p>
-                    <p className="font-medium flex items-center">
-                      <EnvelopeIcon className="h-4 w-4 mr-1" />
-                      {user.isVerified ? 'Verified' : 'Not Verified'}
-                    </p>
-                  </div>
-                </div>
+            <div className="min-w-0 sm:pb-1">
+              <h2 className="truncate text-xl font-bold sm:text-2xl">{user.name}</h2>
+              <p className="truncate text-sm text-slate-500">{user.email}</p>
+              <div className="mt-2">
+                {user.isVerified ? (
+                  <span className="badge-resolved">
+                    <ShieldCheckIcon className="h-4 w-4" />
+                    Verified
+                  </span>
+                ) : (
+                  <span className="badge-pending">
+                    <ShieldCheckIcon className="h-4 w-4" />
+                    Unverified
+                  </span>
+                )}
               </div>
             </div>
-
-            {!user.isVerified && (
-              <div className="mt-6">
-                <button
-                  onClick={() => navigate('/verify-email')}
-                  className="bg-amber-500 hover:bg-amber-600 text-white px-4 py-2 rounded-lg font-medium shadow transition"
-                >
-                  Verify Email
-                </button>
-              </div>
-            )}
           </div>
         </div>
-      </div>
-    </main>
+
+        {/* Info cards */}
+        <div className="mt-6 grid grid-cols-1 gap-6 md:grid-cols-2">
+          <section className="card card-pad" aria-labelledby="personal-heading">
+            <h3 id="personal-heading" className="mb-5 text-base font-semibold">
+              Personal information
+            </h3>
+            <div className="space-y-5">
+              {isEditing ? (
+                <>
+                  <div>
+                    <label htmlFor="name" className="label">Full name</label>
+                    <input
+                      id="name"
+                      type="text"
+                      name="name"
+                      value={formData.name}
+                      onChange={handleChange}
+                      className="input"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="email" className="label">Email address</label>
+                    <input
+                      id="email"
+                      type="email"
+                      name="email"
+                      value={formData.email}
+                      onChange={handleChange}
+                      className="input"
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <InfoRow icon={UserIcon} label="Full name">{user.name}</InfoRow>
+                  <InfoRow icon={EnvelopeIcon} label="Email address">
+                    <span className="break-all">{user.email}</span>
+                  </InfoRow>
+                </>
+              )}
+              <InfoRow icon={ShieldCheckIcon} label="Account status">
+                {user.isVerified ? 'Verified' : 'Unverified'}
+              </InfoRow>
+            </div>
+          </section>
+
+          <section className="card card-pad" aria-labelledby="account-heading">
+            <h3 id="account-heading" className="mb-5 text-base font-semibold">
+              Account information
+            </h3>
+            <div className="space-y-5">
+              <InfoRow icon={CalendarIcon} label="Member since">
+                {user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'Not available'}
+              </InfoRow>
+              <InfoRow icon={EnvelopeIcon} label="Email status">
+                {user.isVerified ? 'Verified' : 'Not verified'}
+              </InfoRow>
+            </div>
+            {!user.isVerified && (
+              <button
+                type="button"
+                onClick={() => navigate('/verify-email')}
+                className="btn-primary mt-6"
+              >
+                Verify email
+              </button>
+            )}
+          </section>
+        </div>
+      </form>
+    </div>
   );
 };
 
